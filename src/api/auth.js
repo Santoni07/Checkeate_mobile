@@ -1,21 +1,18 @@
-const BASE_URL = "http://192.168.0.103:8000";
+import { BASE_URL } from "./config";
 
-export const loginUser = async (email, password) => {
-  const response = await fetch(`${BASE_URL}/login/`, {
+export const loginUser = async (username: string, password: string) => {
+  const response = await fetch(`${BASE_URL}/api/jwt/login/`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      email,
+      username,   // 👈 IMPORTANTE
       password,
     }),
   });
 
   const data = await response.json();
-
-  console.log("STATUS:", response.status);
-  console.log("RESPONSE:", data);
 
   if (!response.ok) {
     throw new Error(data.detail || "Credenciales inválidas");

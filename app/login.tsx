@@ -10,6 +10,9 @@ import {
   View,
 } from "react-native";
 import { loginUser } from "../src/api/auth";
+import { BASE_URL } from "../src/api/config";
+import { getRoles } from "../src/services/roleService";
+import { saveTokens } from "../src/services/storage";
 
 export default function Login() {
   const router = useRouter();
@@ -23,15 +26,60 @@ export default function Login() {
     try {
       setLoading(true);
 
+      console.log("BASE_URL:", BASE_URL);
+      console.log("Intentando login con:", email);
+
+      // 🔐 1️⃣ Login
       const data = await loginUser(email, password);
+      console.log("Login response:", data);
 
-      await AsyncStorage.setItem("token", data.token);
+      if (!data.access || !data.refresh) {
+        throw new Error("No se recibieron tokens");
+      }
 
-      Alert.alert("Login exitoso 🚀");
+      // 💾 2️⃣ Guardar tokens
+      await saveTokens(data.access, data.refresh);
 
-      router.replace("/"); // después lo llevamos según rol
-    } catch (error) {
-      Alert.alert("Error", "Credenciales incorrectas");
+      // 👤 3️⃣ Obtener roles
+      const rolesResponse = await getRoles();
+      console.log("Roles response:", rolesResponse);
+
+      const roles = rolesResponse.roles;
+
+      if (!roles || roles.length === 0) {
+        Alert.alert("Error", "No tenés roles asignados");
+        return;
+      }
+
+      // 🎯 4️⃣ Si tiene un solo rol → entrar directo
+      if (roles.length === 1) {
+        const role = roles[0];
+
+        await AsyncStorage.setItem(
+          "activeProfileId",
+          role.profile_id.toString(),
+        );
+        await AsyncStorage.setItem("activeRole", role.codigo);
+
+        if (role.codigo === "jugador") {
+          router.replace("/menu_jugador");
+        } else if (role.codigo === "paciente") {
+          router.replace("/menu_paciente");
+        } else {
+          Alert.alert("Rol no soportado");
+        }
+
+        return;
+      }
+
+      // 🎛 5️⃣ Si tiene múltiples roles → guardar y navegar a selector
+      await AsyncStorage.setItem("availableRoles", JSON.stringify(roles));
+
+      router.replace("/select_role");
+    } catch (error: any) {
+      console.log("LOGIN ERROR:", error);
+      console.log("ERROR MESSAGE:", error?.message);
+      Alert.alert("Error", error.message || "Error al iniciar sesión");
     } finally {
       setLoading(false);
     }
@@ -48,6 +96,7 @@ export default function Login() {
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
+        keyboardType="email-address"
       />
 
       {/* PASSWORD CON OJO */}
@@ -69,7 +118,11 @@ export default function Login() {
       </View>
 
       {/* BOTÓN LOGIN */}
-      <TouchableOpacity style={styles.button} onPress={handleLogin}>
+      <TouchableOpacity
+        style={styles.button}
+        onPress={handleLogin}
+        disabled={loading}
+      >
         <Text style={styles.buttonText}>
           {loading ? "Ingresando..." : "Ingresar"}
         </Text>
@@ -100,7 +153,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#ddd",
   },
-
   passwordContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -110,27 +162,22 @@ const styles = StyleSheet.create({
     borderColor: "#ddd",
     marginBottom: 15,
   },
-
   passwordInput: {
     flex: 1,
     padding: 15,
   },
-
   eyeButton: {
     paddingHorizontal: 15,
   },
-
   eyeText: {
     fontSize: 18,
   },
-
   button: {
     backgroundColor: "#1976d2",
     padding: 15,
     borderRadius: 10,
     alignItems: "center",
   },
-
   buttonText: {
     color: "#fff",
     fontWeight: "bold",
